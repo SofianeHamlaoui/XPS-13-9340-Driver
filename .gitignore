@@ -1,0 +1,5 @@
+libcamera/src/
+libcamera/pkg/
+libcamera/libcamera/
+libcamera/*.pkg.tar.*
+libcamera/*.log

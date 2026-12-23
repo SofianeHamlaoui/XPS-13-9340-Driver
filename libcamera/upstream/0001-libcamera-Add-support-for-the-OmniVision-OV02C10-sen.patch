@@ -1,0 +1,79 @@
+From b0318f090f2a861a629a6876ecb7559ea420d75d Mon Sep 17 00:00:00 2001
+From: Sofiane Hamlaoui <sofiane@integral-service.fr>
+Date: Wed, 23 Dec 2026 16:19:10 +0100
+Subject: [PATCH] libcamera: Add support for the OmniVision OV02C10 sensor
+
+The OV02C10 is the 2MP front sensor found behind the IPU6 in Meteor
+Lake laptops such as the Dell XPS 13 9340. Without a sensor helper the
+software ISP guesses the black level from the histogram and cannot map
+gain codes, producing flat, washed out images in low light.
+
+Add a camera sensor helper and static properties:
+
+- Black level 0x40 at 10 bits, from the BLC target the kernel driver
+  programs in registers 0x4002/0x4003 and confirmed on dark frames.
+- Linear analogue gain with 4 fractional bits (code / 16), matching the
+  driver writing the control value shifted left by 4 to 0x3508. Measured
+  15.57x signal increase for codes 16 -> 248 (expected 15.5x).
+- Exposure margin of 8 lines, from OV02C10_EXPOSURE_MAX_MARGIN.
+- Unit cell size of 1.116um, from the OmniVision product brief.
+- Exposure and gain take effect on the same frame (measured), so use
+  equal delays instead of the defaults.
+
+Signed-off-by: Sofiane Hamlaoui <sofiane@integral-service.fr>
+---
+ src/ipa/libipa/camera_sensor_helper.cpp           | 13 +++++++++++++
+ src/libcamera/sensor/camera_sensor_properties.cpp | 13 +++++++++++++
+ 2 files changed, 26 insertions(+)
+
+diff --git a/src/ipa/libipa/camera_sensor_helper.cpp b/src/ipa/libipa/camera_sensor_helper.cpp
+index c5c8a447..6287759f 100644
+--- a/src/ipa/libipa/camera_sensor_helper.cpp
++++ b/src/ipa/libipa/camera_sensor_helper.cpp
+@@ -762,6 +762,19 @@ public:
+ };
+ REGISTER_CAMERA_SENSOR_HELPER(CameraSensorHelperOv01a10, "ov01a10")
+ 
++class CameraSensorHelperOv02c10 : public CameraSensorHelper
++{
++public:
++	CameraSensorHelperOv02c10()
++	{
++		/* From Linux kernel driver: 0x40 at 10bits. */
++		blackLevel_ = 4096;
++		gain_ = AnalogueGainLinear{ 1, 0, 0, 16 };
++		exposureMargin_ = 8;
++	}
++};
++REGISTER_CAMERA_SENSOR_HELPER(CameraSensorHelperOv02c10, "ov02c10")
++
+ class CameraSensorHelperOv08d10 : public CameraSensorHelper
+ {
+ public:
+diff --git a/src/libcamera/sensor/camera_sensor_properties.cpp b/src/libcamera/sensor/camera_sensor_properties.cpp
+index fbe82d47..6fd6b8e4 100644
+--- a/src/libcamera/sensor/camera_sensor_properties.cpp
++++ b/src/libcamera/sensor/camera_sensor_properties.cpp
+@@ -443,6 +443,19 @@ const CameraSensorProperties *CameraSensorProperties::get(const std::string &sen
+ 				.hblankDelay = 1
+ 			},
+ 		} },
++		{ "ov02c10", {
++			.unitCellSize = { 1116, 1116 },
++			.testPatternModes = {
++				{ controls::draft::TestPatternModeOff, 0 },
++				{ controls::draft::TestPatternModeColorBars, 1 },
++			},
++			.sensorDelays = {
++				.exposureDelay = 2,
++				.gainDelay = 2,
++				.vblankDelay = 2,
++				.hblankDelay = 2
++			},
++		} },
+ 		{ "ov2685", {
+ 			.unitCellSize = { 1750, 1750 },
+ 			.testPatternModes = {
+-- 
+2.56.0
+
